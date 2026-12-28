@@ -25,6 +25,57 @@ jobs:
       - name: Replay every draw on wafflenode.com
         run: python3 check_draws.py --results-file results.jsonl
 
+      - name: Post the plain-English summary
+        if: always()
+        run: |
+          python3 - <<'PYEOF'
+          import json, os
+          from datetime import datetime, timezone
+          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+          lines = [f"## Weekly draw check — {today}", ""]
+          rows = None
+          try:
+              with open("results.jsonl", encoding="utf-8") as f:
+                  rows = [json.loads(l) for l in f if l.strip()]
+          except FileNotFoundError:
+              rows = None
+          if rows is None:
+              lines.append("\u26a0\ufe0f The checker did not produce a results file \u2014 see the run log.")
+          else:
+              counts = {}
+              for r in rows:
+                  v = r.get("verdict") or "?"
+                  counts[v] = counts.get(v, 0) + 1
+              total = len(rows)
+              passed = counts.get("PASS", 0)
+              skipped = counts.get("SKIP", 0)
+              failed = counts.get("FAIL", 0)
+              errored = counts.get("ERROR", 0)
+              pending = counts.get("PENDING", 0)
+              if failed:
+                  lines.append(f"\u274c {failed} draw(s) did NOT match \u2014 see the run log.")
+              elif errored:
+                  lines.append(f"\u26a0\ufe0f Every draw that could be replayed matched, but {errored} draw(s) could not be checked at all \u2014 see the run log.")
+              else:
+                  lines.append("\u2705 Every replayable draw on wafflenode.com matched its lock and its public number.")
+              lines.append("")
+              lines.append(f"- Draws checked: {total}")
+              lines.append(f"- Matched: {passed}")
+              lines.append(f"- Skipped (pre-beacon, nothing to replay): {skipped}")
+              lines.append(f"- Failed: {failed}")
+              if errored:
+                  lines.append(f"- Could not be checked: {errored}")
+              if pending:
+                  lines.append(f"- Still waiting for their public number: {pending}")
+              lab = [r for r in rows if (r.get("description") or "").startswith("Pre-launch verification test")]
+              if lab:
+                  lp = sum(1 for r in lab if r.get("verdict") == "PASS")
+                  lf = sum(1 for r in lab if r.get("verdict") == "FAIL")
+                  lines.append(f"- Pre-launch test draws: {len(lab)} checked \u2014 {lp} matched, {lf} failed")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PYEOF
+
       - name: Keep the per-draw results
         if: always()
         uses: actions/upload-artifact@v4
