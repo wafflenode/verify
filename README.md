@@ -43,15 +43,15 @@ field differed.
 
 ## Run it yourself
 
-You don't need this repo, an account, or anyone's permission:
+You don't need an account or anyone's permission — just this one file:
 
 ```
 python3 check_draws.py
 ```
 
 Or skip the script entirely: every proof page on wafflenode.com
-prints its ingredients (the locked list, the public number, the
-recipe version), and the recipe is a free download from the site.
+prints its ingredients (the locked list, the lock seal, the public number,
+the recipe version), and the recipe is a free download from the site.
 Anyone's code that follows the recipe lands on the same result.
 
 ## What this does not do
