@@ -1,0 +1,34 @@
+name: Weekly draw check
+
+# Replays every draw on wafflenode.com from public data, on GitHub's
+# machines, once a week — and whenever someone presses "Run workflow".
+# No secrets, no access to the site beyond what any visitor has:
+# the job only reads public pages and public records.
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # Mondays, 12:00 UTC
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Replay every draw on wafflenode.com
+        run: python3 check_draws.py --results-file results.jsonl
+
+      - name: Keep the per-draw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: draw-check-results
+          path: results.jsonl
+          if-no-files-found: ignore
