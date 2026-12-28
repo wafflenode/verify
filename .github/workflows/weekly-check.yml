@@ -72,6 +72,8 @@ jobs:
                   lp = sum(1 for r in lab if r.get("verdict") == "PASS")
                   lf = sum(1 for r in lab if r.get("verdict") == "FAIL")
                   lines.append(f"- Pre-launch test draws: {len(lab)} checked \u2014 {lp} matched, {lf} failed")
+          lines.append("")
+          lines.append("To see any draw in full \u2014 its starting list, every round, and the result \u2014 go to [wafflenode.com/v/](https://wafflenode.com) followed by the draw's code from the log.")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
           PYEOF
