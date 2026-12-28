@@ -1,2 +1,61 @@
-# verify
-Independent re-checks of WaffleNode draws — a public script that replays every draw from its public record, run weekly on GitHub's own machines. If a result on wafflenode.com ever stopped matching its lock and its public number, a run here would fail.
+# WaffleNode — independent draw checks
+
+WaffleNode (wafflenode.com) runs random draws — list draws, number
+draws, dice rolls, coin flips — where the result is decided by a
+public random number from the League of Entropy, mixed with the
+locked entry list by a fixed, published recipe. Nobody has to take
+the site's word for any of it. This repo is the outside check.
+
+## What lives here
+
+- **`check_draws.py`** — a small script (Python standard library
+  only) that replays every draw on the site from public data.
+- **`recipe.py`** — a pinned copy of the recipe: the exact shuffle
+  math the site publishes at https://wafflenode.com/recipe.py.
+- **`.github/workflows/weekly-check.yml`** — a GitHub Actions job
+  that runs the script every Monday at 12:00 UTC, and on demand.
+
+## What a run does
+
+1. Downloads the recipe fresh from wafflenode.com and compares it,
+   byte for byte, with the pinned copy in this repo. If they ever
+   differ, the run fails loudly and checks nothing. The recipe is
+   frozen — a future change would ship as a *new* recipe version
+   next to the old one, never as a silent edit — so a mismatch is
+   an alarm, not an update.
+2. Walks the site's public wall and collects every draw ever made.
+3. For each draw, pulls its public record and re-derives the result
+   from the locked entries and the public number, using the
+   downloaded recipe.
+4. Prints one line per draw — `PASS`, `FAIL`, `PENDING` (still
+   waiting on its public number; a state, not an error), or `SKIP`
+   (a pre-beacon draw with no lock to replay from) — and a summary.
+   The run's exit code is non-zero if any draw fails.
+
+## How to read a run
+
+Open the **Actions** tab. Each run is a public log with a timestamp,
+the exact code that ran, and a line for every draw on the site.
+A green run means every replayable draw on wafflenode.com
+re-derived, on GitHub's computers, to exactly the result recorded
+on its proof page. A red run shows which draw failed and which
+field differed.
+
+## Run it yourself
+
+You don't need this repo, an account, or anyone's permission:
+
+```
+python3 check_draws.py
+```
+
+Or skip the script entirely: every proof page on wafflenode.com
+prints its ingredients (the locked list, the public number, the
+recipe version), and the recipe is a free download from the site.
+Anyone's code that follows the recipe lands on the same result.
+
+## What this does not do
+
+The script only *reads* public pages. It has no access to the site
+beyond what any visitor has, no keys, and no way to change a draw.
+It is a witness, not a participant.
