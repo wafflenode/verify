@@ -59,3 +59,17 @@ Anyone's code that follows the recipe lands on the same result.
 The script only *reads* public pages. It has no access to the site
 beyond what any visitor has, no keys, and no way to change a draw.
 It is a witness, not a participant.
+
+## Pre-launch test
+
+On December 28, 2026, before the site opened, 1,000 test draws —
+250 per tool (list, number, dice, coin), including edge cases —
+were created on wafflenode.com and replayed from public records:
+**1,000 checked, 1,000 matched, 0 failed.**
+
+The first public re-check of the whole wall, including those
+draws, ran in this repo on December 28, 2026:
+[Weekly draw check — run 1](https://github.com/wafflenode/verify/actions/runs/52347542513)
+
+Those test draws come off the site at launch; this note stays
+as the record that the check ran and passed.
