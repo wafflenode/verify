@@ -14,7 +14,11 @@ check any stranger can run:
   3. For each draw, pulls its public record (/api/v/<code>) and
      re-derives the result from the locked entries + the public
      beacon number, using the downloaded recipe.
-  4. Prints PASS / FAIL per draw and a summary. Exit code is non-zero
+  4. Recomputes both of the draw's seals — the lock seal and the
+     draw seal — from the public record alone, following SEALS.md
+     in this repo, and fails the draw if either differs from the
+     seal the site recorded.
+  5. Prints PASS / FAIL per draw and a summary. Exit code is non-zero
      if anything fails.
 
 Draws still waiting on their public number are reported as PENDING
@@ -99,6 +103,59 @@ def enumerate_wall(base):
     return codes
 
 
+def js_stringify(obj):
+    """Serialize exactly the way JavaScript's JSON.stringify does:
+    keys in insertion order, ',' and ':' separators with no spaces,
+    non-ASCII characters left literal (ensure_ascii=False). A lone
+    surrogate — which the site normalizes out of sealed text before
+    hashing — would be escaped \\uXXXX by JSON.stringify; match that
+    so the recomputation never crashes on one."""
+    s = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    return "".join(
+        f"\\u{ord(c):04x}" if 0xD800 <= ord(c) <= 0xDFFF else c for c in s)
+
+
+def sha256_hex(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def lock_seal(record):
+    """Recompute a lock's seal from its public record (see SEALS.md).
+    Uses the record's lock_dice — the lock's own dice field — never
+    the finished draw's dice value."""
+    return sha256_hex(js_stringify({
+        "v": 3, "lock": 1,
+        "code": record["code"], "kind": record["kind"],
+        "description": record["description"], "host": record["host"],
+        "account": record["host_account"],
+        "rounds": record["rounds"], "rounds_method": record["rounds_method"],
+        "dice": record["lock_dice"], "entries": record["entries"],
+        "target_round": record["target_round"],
+        "chain_hash": record["chain_hash"],
+        "salt": record["salt"], "prev": record["prev_lock_hash"],
+        "t": record["locked_at_ms"],
+    }))
+
+
+def draw_seal(record):
+    """Recompute a finished draw's version-3 seal from its public
+    record (see SEALS.md)."""
+    return sha256_hex(js_stringify({
+        "v": 3,
+        "prev": record["prev_hash"], "t": record["created_at"],
+        "code": record["code"], "kind": record["kind"],
+        "description": record["description"], "host": record["host"],
+        "rounds": record["rounds"], "rounds_method": record["rounds_method"],
+        "dice": record["dice"], "entries": record["entries"],
+        "rounds_data": record["rounds_data"], "winner": record["winner"],
+        "account": record["host_account"],
+        "lock_hash": record["lock_hash"], "chain_hash": record["chain_hash"],
+        "round": record["beacon_round"],
+        "randomness": record["beacon_randomness"],
+        "signature": record["beacon_signature"], "recipe": record["recipe"],
+    }))
+
+
 def first_difference(recorded, derived):
     """Describe the first place two rounds_data structures differ."""
     if len(recorded) != len(derived):
@@ -125,6 +182,22 @@ def check_one(base, code, recipe):
         return rec
     rec["kind"] = record.get("kind")
     rec["description"] = record.get("description") or ""
+    # The lock seal exists from the moment of the lock, so it is
+    # recomputed even while the draw is still pending.
+    if record.get("lock_hash"):
+        try:
+            derived_lock = lock_seal(record)
+        except KeyError as e:
+            rec.update(verdict="FAIL", field="lock_seal",
+                       detail=f"public record is missing {e} — "
+                              "the lock seal cannot be recomputed")
+            return rec
+        rec["lock_seal"] = "OK" if derived_lock == record["lock_hash"] else "MISMATCH"
+        if derived_lock != record["lock_hash"]:
+            rec.update(verdict="FAIL", field="lock_seal",
+                       detail=f"lock seal: recorded {record['lock_hash']} "
+                              f"vs recomputed {derived_lock}")
+            return rec
     if record.get("status") == "pending" or record.get("winner") is None:
         rec.update(verdict="PENDING", detail="still waiting on its public number")
         return rec
@@ -156,7 +229,22 @@ def check_one(base, code, recipe):
         rec.update(verdict="FAIL", field="winner",
                    detail=f"recorded {record.get('winner')!r} vs derived {derived_winner!r}")
         return rec
-    rec.update(verdict="PASS", detail=f"winner {record.get('winner')!r}")
+    if (record.get("hash_version") or 0) >= 3 and record.get("draw_hash"):
+        try:
+            derived_draw = draw_seal(record)
+        except KeyError as e:
+            rec.update(verdict="FAIL", field="draw_seal",
+                       detail=f"public record is missing {e} — "
+                              "the draw seal cannot be recomputed")
+            return rec
+        rec["draw_seal"] = "OK" if derived_draw == record["draw_hash"] else "MISMATCH"
+        if derived_draw != record["draw_hash"]:
+            rec.update(verdict="FAIL", field="draw_seal",
+                       detail=f"draw seal: recorded {record['draw_hash']} "
+                              f"vs recomputed {derived_draw}")
+            return rec
+    seals = " · seals recomputed OK" if rec.get("lock_seal") == "OK" else ""
+    rec.update(verdict="PASS", detail=f"winner {record.get('winner')!r}{seals}")
     return rec
 
 

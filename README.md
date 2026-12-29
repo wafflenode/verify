@@ -9,9 +9,12 @@ the site's word for any of it. This repo is the outside check.
 ## What lives here
 
 - **`check_draws.py`** — a small script (Python standard library
-  only) that replays every draw on the site from public data.
+  only) that replays every draw on the site from public data and
+  recomputes both of each draw's seals.
 - **`recipe.py`** — a pinned copy of the recipe: the exact shuffle
   math the site publishes at https://wafflenode.com/recipe.py.
+- **`SEALS.md`** — how the two seals on every lock and draw are
+  built, field by field, so anyone can recompute them.
 - **`.github/workflows/weekly-check.yml`** — a GitHub Actions job
   that runs the script every Monday at 12:00 UTC, and on demand.
 
@@ -27,7 +30,11 @@ the site's word for any of it. This repo is the outside check.
 3. For each draw, pulls its public record and re-derives the result
    from the locked entries and the public number, using the
    downloaded recipe.
-4. Prints one line per draw — `PASS`, `FAIL`, `PENDING` (still
+4. Recomputes the draw's two seals — the seal placed on the list
+   when it locked, and the seal placed on the finished draw — from
+   the public record alone, following `SEALS.md`, and fails the
+   draw if either seal differs from the one recorded.
+5. Prints one line per draw — `PASS`, `FAIL`, `PENDING` (still
    waiting on its public number; a state, not an error), or `SKIP`
    (a pre-beacon draw with no lock to replay from) — and a summary.
    The run's exit code is non-zero if any draw fails.
@@ -38,7 +45,8 @@ Open the **Actions** tab. Each run is a public log with a timestamp,
 the exact code that ran, and a line for every draw on the site.
 A green run means every replayable draw on wafflenode.com
 re-derived, on GitHub's computers, to exactly the result recorded
-on its proof page. A red run shows which draw failed and which
+on its proof page — and both of its seals recomputed to the values
+recorded there. A red run shows which draw failed and which
 field differed.
 
 ## Run it yourself
